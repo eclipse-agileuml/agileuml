@@ -257,6 +257,71 @@ abstract class Statement implements Cloneable
     return st; 
   } 
 
+  public static int loopNestingDepth(Statement st)
+  { // maximum depth of loop nesting in st
+
+    if (st instanceof ConditionalStatement) 
+    { ConditionalStatement cs = (ConditionalStatement) st; 
+
+      Statement st1 = cs.getIf(); 
+      Statement st2 = cs.getElse(); 
+
+      int d1 = loopNestingDepth(st1); 
+      int d2 = loopNestingDepth(st2); 
+
+      if (d1 > d2) 
+      { return d1; } 
+      return d2; 
+    } 
+
+    if (st instanceof SequenceStatement)
+    { SequenceStatement sq = (SequenceStatement) st; 
+      Vector stats = sq.getStatements();
+      int d = 0;  
+        
+      for (int i = 1; i < stats.size(); i++) 
+      { Statement sst = (Statement) stats.get(i);  
+        int ds = loopNestingDepth(sst);
+        if (ds > d)
+        { d = ds; }  
+      } 
+
+      return d; 
+    } 
+
+    if (st instanceof WhileStatement) 
+    { WhileStatement ws = (WhileStatement) st; 
+      Statement body = ws.getLoopBody(); 
+      int db = loopNestingDepth(body);
+      return db + 1; 
+    } 
+  
+    if (st instanceof TryStatement) 
+    { TryStatement ts = (TryStatement) st; 
+      Statement tbody = ts.getBody();
+      int db = loopNestingDepth(tbody);
+ 
+      Vector stats = ts.getClauses(); 
+      for (int i = 0; i < stats.size(); i++) 
+      { if (stats.get(i) instanceof Statement)
+        { Statement stat = (Statement) stats.get(i); 
+          int dc = loopNestingDepth(stat);
+          if (dc > db) 
+          { db = dc; } 
+        }  
+      } 
+
+      Statement tf = ts.getEndStatement();
+      int df = loopNestingDepth(tf);
+      if (df > db) 
+      { db = df; } 
+ 
+      return db; 
+    } 
+
+    return 0; 
+  } 
+
   public static boolean isOclBasicStatement(Statement st)
   { if (st instanceof ContinueStatement) 
     { return true; } 
@@ -979,6 +1044,7 @@ abstract class Statement implements Cloneable
       // s := s->append(var), s := s->prepend(var)
       // Also same with expr instead of var,
       // not involving var or s. 
+      // s := s + s --> s := s * 2^loopRange->size()
 
       AssignStatement asm = (AssignStatement) st; 
           
@@ -986,7 +1052,16 @@ abstract class Statement implements Cloneable
       Expression rhs = asm.getRight();
       rhs.setBrackets(false); 
 
-      if (Expression.isSumOf(rhs, lhs, var))
+      if (Expression.isSumOf(rhs, lhs, lhs))
+      { Expression rsize = new UnaryExpression("->size", rng);
+        Expression pmm = 
+                 new BinaryExpression("->pow", 
+                   new BasicExpression(2), rsize);  
+        Expression newrhs = 
+            new BinaryExpression("*", lhs, pmm); 
+        return new AssignStatement(lhs, newrhs); 
+      }       
+      else if (Expression.isSumOf(rhs, lhs, var))
       // ((lhs + " + " + var).equals("" + rhs))
       { // lhs := lhs + loopRange->sum()
 
@@ -1768,6 +1843,7 @@ abstract class Statement implements Cloneable
       rhs.setBrackets(false); 
 
       if (Expression.isSumOf(rhs, lhs, var) || 
+          Expression.isSumOf(rhs, lhs, lhs) || 
           Expression.isDifferenceOf(rhs, lhs, var) ||
           Expression.isProductOf(rhs, lhs, var) || 
           Expression.isDivisionOf(rhs, lhs, var) || 
@@ -2720,6 +2796,7 @@ abstract class Statement implements Cloneable
     if (st instanceof SequenceStatement) 
     { SequenceStatement sq = (SequenceStatement) st; 
       Vector stats = sq.getStatements(); 
+      if (stats == null || stats.size() == 0) { return false; } 
       Statement stat = (Statement) stats.get(stats.size()-1); 
       return Statement.endsWithSelfCall(bf,nme,stat);
     } 
@@ -7531,7 +7608,14 @@ class ImplicitInvocationStatement extends Statement
 
   public Statement optimiseOCL()
   { Expression cexp = callExp.simplifyOCL(); 
-    return new ImplicitInvocationStatement(cexp); 
+
+    if (cexp.isSideEffecting()) 
+    { return new ImplicitInvocationStatement(cexp); } 
+    else 
+    { System.err.println("!! (RC) redundant code removed: " + 
+                         cexp);
+      return new InvocationStatement("skip"); 
+    } 
   }
 
   public String toString()  /* B display */  
@@ -8677,6 +8761,10 @@ class WhileStatement extends Statement
         uses.set("OEW", oescount+1);    
       }  
     } 
+
+    // JOptionPane.showInputDialog(loopVar + " " + body + 
+    //                               " " + 
+    //        Statement.isCumulativeBody(loopVar,body)); 
 
     if (Statement.hasLoopStatement(body))
     { int rcount = (int) uses.get("amber"); 
@@ -13091,7 +13179,7 @@ class SequenceStatement extends Statement
   public boolean isSkip()
   { for (int i = 0; i < statements.size(); i++) 
     { Statement st = (Statement) statements.get(i); 
-      if (st.isSkip()) { } 
+      if (st == null || st.isSkip()) { } 
       else 
       { return false; } 
     } 
@@ -13474,7 +13562,7 @@ class SequenceStatement extends Statement
     for (int i = 0; i < fstats.size(); i++) 
     { Statement stat = (Statement) fstats.get(i); 
 
-      if (stat.isSkip()) 
+      if (stat == null || stat.isSkip()) 
       { continue; } 
 
       if (stat instanceof BreakStatement || 
@@ -18854,6 +18942,17 @@ class AssignStatement extends Statement
 
     lhs.semanticAnalysis(uses, messages); 
     rhs.semanticAnalysis(uses, messages); 
+
+    Type tleft = lhs.getType(); 
+    Type tright = rhs.getType(); 
+    Type etleft = lhs.getElementType(); 
+    Type etright = rhs.getElementType(); 
+    if (Type.isSubType(tright,tleft)) { } 
+    else 
+    { int ascore = (int) uses.get("amber"); 
+      uses.set("amber", ascore + 1); 
+      messages.add("!! (SEM) Incompatible types in assignment: " + tright + " assigned to " + tleft); 
+    } 
   } 
 
   public Vector cgparameters()
@@ -20350,8 +20449,8 @@ class ConditionalStatement extends Statement
   ConditionalStatement(Expression e, Statement s)
   { test = e;
     ifPart = s;
-    elsePart = null;
-  }
+    elsePart = new InvocationStatement("skip");
+  } // should never be null else. 
 
   ConditionalStatement(Expression e, Statement s1, Statement s2)
   { test = e;
@@ -20830,7 +20929,7 @@ class ConditionalStatement extends Statement
 
     if (testc instanceof BinaryExpression && 
         Statement.hasSingleStatement(elsePart) &&
-        ifPart.isSkip())
+        (ifPart == null || ifPart.isSkip()))
     { BinaryExpression testbe = (BinaryExpression) testc;
 
       Expression testbeLeft = testbe.getLeft(); // st
@@ -20888,7 +20987,7 @@ class ConditionalStatement extends Statement
     // if duplicate code at end of each branch, put after
     // the statement: 
 
-    if (elsec.isSkip()) { } 
+    if (elsec == null || elsec.isSkip()) { } 
     else 
     { Statement lastIfStat = Statement.getLastStatement(ifc);
       Statement lastElseStat = 
@@ -20977,7 +21076,7 @@ class ConditionalStatement extends Statement
       uses.set("RC", rccount+1); 
     } 
 
-    if (ifPart.isSkip() && 
+    if ((ifPart == null || ifPart.isSkip()) && 
         (elsePart == null || elsePart.isSkip()))
     { int rcount = (int) uses.get("red"); 
       uses.set("red", rcount + 1); 
@@ -21154,7 +21253,7 @@ class ConditionalStatement extends Statement
 
       if ("->includes".equals(testbe.getOperator()) && 
           Statement.hasSingleStatement(elsePart) &&
-          ifPart.isSkip() &&                  
+          (ifPart == null || ifPart.isSkip()) &&                  
           Statement.isAdditionToCollection(
                          elseStat, testbeRight, testbeLeft)) 
       { // adds to testbeLeft only if not in there already
@@ -21179,7 +21278,7 @@ class ConditionalStatement extends Statement
       } 
       else if ("->includes".equals(testbe.getOperator()) && 
           Statement.isControlFlowEnd(ifPart) &&                  
-          (elsePart.isSkip() || 
+          (elsePart == null || elsePart.isSkip() || 
            Statement.isAdditionToCollection(
                          elseStat, testbeRight, testbeLeft))) 
       { // adds to testbeLeft only if not in there already
@@ -21222,7 +21321,7 @@ class ConditionalStatement extends Statement
       } 
     } 
 
-    if (elsePart.isSkip()) { } 
+    if (elsePart == null || elsePart.isSkip()) { } 
     else 
     { Statement lastIfStat = 
                     Statement.getLastStatement(ifPart);
