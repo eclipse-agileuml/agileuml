@@ -51,6 +51,8 @@ public class BehaviouralFeature extends ModelElement
   private Expression detcond = null; 
   private Vector myMutants = new Vector(); 
 
+  private Map flaws = new Map(); 
+
 
   public BehaviouralFeature(String nme, Vector pars,
                             boolean readstatus,
@@ -175,6 +177,9 @@ public class BehaviouralFeature extends ModelElement
     else 
     { elementType = rt; }  // primitive, String, entity type
   } 
+
+  public Map getFlaws()
+  { return flaws; } 
 
   public boolean hasSetType()
   { return resultType != null && 
@@ -2834,7 +2839,7 @@ public class BehaviouralFeature extends ModelElement
 
     Vector removals = new Vector(); 
 
-    // System.err.println(">> Write frame of " + this + " is " + 
+    // JOptionPane.showInputDialog(">> Write frame of " + this + " is " + 
     //                   writtenVars); 
 
     for (int p = 0; p < parameters.size(); p++) 
@@ -4128,6 +4133,12 @@ public class BehaviouralFeature extends ModelElement
 
     // System.out.println(">>> Parameters = " + parameters); 
 
+    boolean seffect = isSideEffecting(); 
+    if (seffect) 
+    { query = false; } 
+    else 
+    { query = true; } 
+
     return res;  
   } // and the activity? 
   // could deduce type and element type of result. 
@@ -4272,6 +4283,12 @@ public class BehaviouralFeature extends ModelElement
               types,localEntities,contexts1,env1); 
     }
  
+    boolean seffect = isSideEffecting(); 
+    if (seffect) 
+    { query = false; } 
+    else 
+    { query = true; } 
+
     return res;  
   } 
 
@@ -4829,6 +4846,7 @@ public class BehaviouralFeature extends ModelElement
   // a used attribute attr, then replace attr by a local variable
   // in these operations. 
 
+
   public Map energyAnalysis(Vector redUses, Vector amberUses, 
                             Vector yellowUses)
   { // Scan the postcondition/activity for energy expensive
@@ -5009,8 +5027,23 @@ public class BehaviouralFeature extends ModelElement
     { if (opuses.contains("OclFile::closeFile"))
       { } 
       else 
-      { amberUses.add("!! Possible resource leak! (RL) in " + name);   
-        amberUses.add("!! File opened but not closed"); 
+      { amberUses.add("!! Possible resource leak! (RL) in " + 
+          name + "\n" + "!! File opened but not closed"); 
+        int ascore = (int) res.get("amber");
+        ascore = ascore + 1;
+        res.set("amber", ascore);
+        int rlscore = (int) res.get("RL"); 
+        res.set("RL", rlscore + 1); 
+      } 
+    } 
+
+    if (opuses.contains("null::newOclFile_Write") || 
+        opuses.contains("null::newOclFile_Read")) 
+    { if (opuses.contains("null::closeFile"))
+      { } 
+      else 
+      { amberUses.add("!! Possible resource leak! (RL) in " + 
+          name + "\n" + "!! File opened but not closed"); 
         int ascore = (int) res.get("amber");
         ascore = ascore + 1;
         res.set("amber", ascore);
@@ -5033,8 +5066,8 @@ int ascore = (int) res.get("amber");
           opuses.contains("OclDatasource::closeFile")) 
       { } 
       else 
-      { amberUses.add("!! Possible resource leak! (RL) in " + name);   
-        amberUses.add("!! Datasource opened but not closed"); 
+      { amberUses.add("!! Possible resource leak! (RL) in " + 
+          name + "\n" +  "!! Datasource opened but not closed"); 
         int ascore = (int) res.get("amber");
         ascore = ascore + 1;
         res.set("amber", ascore);
@@ -5154,6 +5187,8 @@ int ascore = (int) res.get("amber");
       // System.err.println(); 
       // System.err.println(); 
     }	 
+
+    flaws = res; 
 
     return res; 
   } 
@@ -5349,6 +5384,15 @@ int ascore = (int) res.get("amber");
 
       int acomp = activity.syntacticComplexity(); 
       out.println("*** Activity syntactic complexity = " + acomp); 
+
+      int lnd = Statement.loopNestingDepth(activity); 
+      out.println("*** Activity loop nesting depth = " + lnd); 
+
+      if (lnd > TestParameters.loopDepthLimit) 
+      { System.err.println("! Warning (EOS): too high loop depth (" + lnd + ") for " + nme); 
+        qflaws.put("EOS", 1); 
+        System.err.println(); 
+      }  
 
       Vector calls = 
           Statement.getOperationCalls(activity);
