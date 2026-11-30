@@ -1524,6 +1524,13 @@ public class UCDOperations
  
     ent1.extractLocalVariables(opname); 
   } // may lead to updated operation activity. 
+
+  public void extractLocalVariables(Entity ent, String opname)
+  { 
+    CLONE_LIMIT = TestParameters.energyCloneSizeLimit;
+ 
+    ent.extractLocalVariables(opname); 
+  } // may lead to updated operation activity. 
   
   /* 
   public void extractComponent()
@@ -3647,6 +3654,18 @@ public class UCDOperations
       { continue; } 
 
       ent.simplifyOCL(); 
+    }
+  }
+
+  public void removeIneffectiveStatements()
+  { for (int j = 0; j < entities.size(); j++) 
+    { Entity ent = (Entity) entities.get(j); 
+      if (ent.isDerived()) { continue; } 
+
+      if (ent.isComponent() || ent.isExternal())
+      { continue; } 
+
+      ent.removeIneffectiveStatements(); 
     }
   }
 
@@ -7415,8 +7434,11 @@ public class UCDOperations
     // System.out.println(">> Set activity for operation " + nme + " of entity " + ent); 
   } */ 
 
-  public void replaceRecursionByIteration(String ename, String opname)
-  { Entity ent = 
+  public void refactor(String ename, String opname)
+  { // if flaws contains CBR, remove recursion
+    // if flaws contains DEV or LCE, extract local variable
+
+    Entity ent = 
        (Entity) ModelElement.lookupByName(ename, entities); 
     if (ent == null) 
     { System.err.println("!! ERROR: No such class: " + ename); 
@@ -7429,6 +7451,43 @@ public class UCDOperations
       return; 
     } 
 
+    Map flaws = bf.getFlaws(); 
+    if (flaws == null) 
+    { System.err.println("! No flaws in operation: " + opname); 
+      return; 
+    } 
+
+    boolean hasRecursion = flaws.hasKey("CBR"); 
+    boolean hasDuplicateExpression = 
+               (flaws.hasKey("DEV") || flaws.hasKey("LCE")); 
+
+    if (hasRecursion) 
+    { replaceRecursionByIteration(ent, bf); } 
+
+    if (hasDuplicateExpression) 
+    { extractLocalVariables(ent, opname); } 
+  } 
+
+  public void replaceRecursionByIteration(String ename, String opname)
+  { Entity ent = 
+       (Entity) ModelElement.lookupByName(ename, entities); 
+    if (ent == null) 
+    { System.err.println("!! ERROR: No such class: " + ename); 
+      return; 
+    }
+
+    BehaviouralFeature bf = ent.getOperation(opname); 
+    if (bf == null) 
+    { System.err.println("!! ERROR: No such operation: " + opname); 
+      return; 
+    }
+
+    replaceRecursionByIteration(ent, bf); 
+  }  
+
+  public void replaceRecursionByIteration(Entity ent, 
+                                BehaviouralFeature bf)
+  { 
     Statement stat = bf.getActivity();
     Statement effect = null; 
  
@@ -7465,7 +7524,7 @@ public class UCDOperations
     bf.setActivity(effect); 
     updateActivities(ent, bf, effect); 
     System.out.println(">> Refactored operation " + 
-                       opname + " of entity " + ent); 
+                       bf + " of entity " + ent); 
   }
 
   public void makeOperationCached(Entity ent)
@@ -30786,7 +30845,7 @@ public void produceCUI(PrintWriter out)
     while (!cmd.equals("exit"))
     { System.out.println(); 
       System.out.println("*********** AgileUML *******************"); 
-      System.out.println("* Commands: loadKM3, analyse, loadJava, ");
+      System.out.println("* Commands: loadKM3, analyse, loadJava, save, ");
       System.out.println("* view, simplify, loadPython, generateJava, generateCS, ");
       System.out.println("* emulate classname opname, ");  
       System.out.println("* generatePython, generateCPP, exit, "); 
@@ -30812,10 +30871,10 @@ public void produceCUI(PrintWriter out)
         else 
         { System.err.println("! Warning: no file output/mm.km3"); }
       }  
-      else if ("saveKM3".equals(cmd))
+      else if ("save".equals(cmd))
       { try
         { File km3file = 
-             new File("output/mm.km3"); 
+             new File("mm.km3"); 
 
           PrintWriter out =
              new PrintWriter(
@@ -30859,8 +30918,20 @@ public void produceCUI(PrintWriter out)
         System.out.println(sem); 
         System.out.println(res); 
       }
+      else if (cmd.startsWith("refactor"))
+      { String[] pars = cmd.split(" "); 
+        if (pars.length == 3)
+        { String cname = pars[1]; 
+          String opname = pars[2]; 
+          model.refactor(cname,opname); 
+        }
+        else 
+        { System.err.println("Command is: refactor classname operationname"); } 
+      }  
       else if ("simplify".equals(cmd))
-      { model.simplifyOCL(); } 
+      { model.removeIneffectiveStatements(); 
+        model.simplifyOCL(); 
+      } 
       else if (cmd.startsWith("extractLocalVariable"))
       { String[] pars = cmd.split(" "); 
         if (pars.length == 3)
