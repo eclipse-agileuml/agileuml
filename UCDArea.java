@@ -1550,11 +1550,11 @@ public class UCDArea extends JPanel
     } 
     
     String cloneLimit = 
-      JOptionPane.showInputDialog("Enter clone size limit (default 7): ");
+      JOptionPane.showInputDialog("Enter clone size limit (default " + TestParameters.energyCloneSizeLimit + "): ");
     if (cloneLimit != null) 
     { try { CLONE_LIMIT = Integer.parseInt(cloneLimit); } 
       catch (Exception _ex) 
-      { CLONE_LIMIT = 7; } 
+      { CLONE_LIMIT = TestParameters.energyCloneSizeLimit; } 
     } 
     
     ent1.extractOperations(); 

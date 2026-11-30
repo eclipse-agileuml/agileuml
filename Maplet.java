@@ -281,12 +281,18 @@ class Map
    return res; 
  }
 
+ public boolean hasKey(Object x)
+ { return in_domain(x); } 
+
   public boolean in_domain(Object x)
-  { if (x == null) { return false; } 
+  { if (x == null) 
+    { return false; } 
+
     for (int i = 0; i < elements.size(); i++)
     { if (x.equals(((Maplet) elements.elementAt(i)).source))
       { return true; } 
     }
+
     return false; 
   }
 
