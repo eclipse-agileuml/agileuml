@@ -2934,7 +2934,9 @@ public void findPlugins()
         { System.err.println("!! Unable to open the UML-RSDS manual http://agilemde.co.uk/umlrsds20.pdf: requires Firefox"); } 
       }
       else if (label.equals("Set thresholds"))
-      { ucdArea.setThresholds("analysisConfig.txt"); }
+      { System.out.println(">> Reading thresholds from analysisConfig.txt"); 
+        ucdArea.setThresholds("analysisConfig.txt"); 
+      }
       // else if (label.equals("Quality check"))
       // { ucdArea.qualityCheck(); }
       else if (label.equals("Definedness/Determinacy"))
