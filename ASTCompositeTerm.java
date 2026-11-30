@@ -22860,6 +22860,13 @@ public class ASTCompositeTerm extends ASTTerm
       ASTTerm.setType(this, "OclType"); 
       return res; 
     }  
+
+    if ("length".equals(calls))
+    { String res = args + "->size()"; 
+      expression = new UnaryExpression("->size", arg.expression);          
+      ASTTerm.setType(this, "int"); 
+      return res; 
+    }  
         
     if (call instanceof ASTCompositeTerm)
     { ASTCompositeTerm callterm = (ASTCompositeTerm) call; 
@@ -39574,7 +39581,7 @@ public class ASTCompositeTerm extends ASTTerm
     } 
 
     if ("statement".equals(tag))
-    { // System.out.println(">> toKM3 Statement with " + terms.size() + " terms "); 
+    { // JOptionPane.showInputDialog(">> toKM3 Statement with " + terms.size() + " terms "); 
 
       modelElements = new Vector(); // for inner classes. 
 
@@ -39594,14 +39601,38 @@ public class ASTCompositeTerm extends ASTTerm
 
         return "  error " + t.toKM3(); 
       }
-      else if (terms.size() > 2 && "if".equals(terms.get(0) + ""))
+      else if (terms.size() > 2 && 
+               "if".equals(terms.get(0) + ""))
       { // (statement if expr stat1 else stat2) 
         // (statement if expr stat1)
 
         ASTTerm texpr = (ASTTerm) terms.get(1);
         String res = "    if " + texpr.toKM3() + " then ";
-        if (terms.size() > 4 && 
-            "else".equals(((ASTTerm) terms.get(3)).literalForm()))
+        if (terms.size() == 3)
+        { ASTTerm ifPart = (ASTTerm) terms.get(2); 
+          String ifstring = ifPart.toKM3(); 
+          res = res + ifstring + " else skip";
+
+          /* JOptionPane.showInputDialog("if statement: " + 
+                             texpr.expression + " " +
+                             ifstring + " " +  
+                             ifPart.statement); */ 
+ 
+          if (texpr.expression != null && 
+              ifPart.statement != null)
+          { texpr.expression.setType(
+                     new Type("boolean", null)); 
+            statement = 
+              new ConditionalStatement(texpr.expression,
+                                       ifPart.statement); 
+            if (ifPart.modelElements != null) 
+            { modelElements.addAll(ifPart.modelElements); }
+          } 
+ 
+          return res; 
+        } 
+        else if (terms.size() > 4 && 
+          "else".equals(((ASTTerm) terms.get(3)).literalForm()))
         { ASTTerm ifPart = (ASTTerm) terms.get(2); 
           ASTTerm elsePart = (ASTTerm) terms.get(4);
           res = res + ifPart.toKM3() + "\n"; 
@@ -39651,7 +39682,8 @@ public class ASTCompositeTerm extends ASTTerm
 
         return res; 
       } 
-      else if (terms.size() > 2 && "try".equals(terms.get(0) + ""))
+      else if (terms.size() > 2 && 
+               "try".equals(terms.get(0) + ""))
       { ASTTerm tbody = (ASTTerm) terms.get(1);
         String res = "  try " + tbody.toKM3() + "\n";
 
@@ -39680,7 +39712,8 @@ public class ASTCompositeTerm extends ASTTerm
         } 
         return res; 
       } 
-      else if (terms.size() > 2 && "switch".equals(terms.get(0) + ""))
+      else if (terms.size() > 2 && 
+               "switch".equals(terms.get(0) + ""))
       { // (statement switch expr 
         //  { (switchBlockStatementGroup switchLabel* blockStatement*)* }
  
@@ -40242,11 +40275,17 @@ public class ASTCompositeTerm extends ASTTerm
         } 
 
         String rs = t.toKM3(); // update form of expression
-        statement = t.statement;
+        if (t.statement != null)
+        { statement = t.statement; } 
+        else if (t.expression != null) 
+        { statement = 
+            new ImplicitInvocationStatement(t.expression); 
+        } 
+
         if (t.modelElements != null) 
         { modelElements.addAll(t.modelElements); }
 
-        // System.out.println(">>> Statement of expression statement " + t.literalForm() + " is " + statement); 
+        // JOptionPane.showInputDialog(">>> Statement of expression statement " + t.literalForm() + " is " + statement); 
         // System.out.println(">>> Modelelements of expression statement are " + modelElements); 
         
         // System.out.println();  
