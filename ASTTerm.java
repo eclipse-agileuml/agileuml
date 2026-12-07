@@ -973,6 +973,9 @@ public abstract class ASTTerm
     if ("map".equals(called) && arg.isCollection())
     { return true; } 
 
+    if ("collect".equals(called) && arg.isCollection())
+    { return true; } 
+
     if (("mapToDouble".equals(called) || 
          "flatMapToDouble".equals(called)) && 
         arg.isCollection())
