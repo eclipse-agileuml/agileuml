@@ -1068,7 +1068,7 @@ public class ASTCompositeTerm extends ASTTerm
   } 
 
   public Type deduceType()
-  { System.out.println("=== deduce type for " + this); 
+  { // System.out.println("=== deduce type for " + this); 
 
     if (terms.size() == 1)
     { ASTTerm t = (ASTTerm) terms.get(0); 
@@ -23407,7 +23407,8 @@ public class ASTCompositeTerm extends ASTTerm
           ASTTerm.setType(this, ASTTerm.getType(arg)); 
           return args + "->intersection(Set{})"; 
         }   
-        else if ("replaceAll".equals(called) && "Collections".equals(args) && cargs.size() == 3)
+        else if ("replaceAll".equals(called) && 
+                 "Collections".equals(args) && cargs.size() == 3)
         { ASTTerm callarg1 = (ASTTerm) cargs.get(0); 
           String callp1 = callarg1.toKM3(); 
           ASTTerm callarg2 = (ASTTerm) cargs.get(1);
@@ -23426,6 +23427,14 @@ public class ASTCompositeTerm extends ASTTerm
           } 
           
           return callp1 + "->includes(" + callp2 + ")";  
+        }
+        else if ("emptyMap".equals(called) && 
+                 "Collections".equals(args))
+        { ASTTerm.setType(this, "Map"); 
+
+          expression = SetExpression.newMapSetExpression(); 
+
+          return "Map{}";  
         }
         else 
         { return featureAccess(arg,call,args,calls); } 
@@ -24998,7 +25007,7 @@ public class ASTCompositeTerm extends ASTTerm
       return callp1; 
     } 
 
-    System.out.println(">>> internal method call: " + called + cargs); 
+    // System.out.println(">>> internal method call: " + called + cargs); 
 
     return ""; 
   } 
@@ -26678,6 +26687,24 @@ public class ASTCompositeTerm extends ASTTerm
 
           return "MathLib.nextBoolean()"; 
         }  
+        else if ("orElse".equals(called) && 
+                 cargs.size() > 0)
+        { ASTTerm callarg1 = (ASTTerm) cargs.get(0); 
+          String callp1 = callarg1.toKM3(); 
+          if (arg.expression != null && 
+              callarg1.expression != null) 
+          { Expression ndef = 
+              new UnaryExpression("->oclIsUndefined", 
+                                  arg.expression); 
+            expression = 
+              new ConditionalExpression(ndef, 
+                    callarg1.expression, arg.expression); 
+            ASTTerm.setType(thisliteral,
+                            ASTTerm.getType(args)); 
+          } 
+          return "if " + args + "->oclIsUndefined() then " + 
+                 callp1 + " else " + args + " endif"; 
+        }  
         else if ("matches".equals(called) && 
                  "Pattern".equals(argliteral) && 
                  cargs.size() >= 2)
@@ -26783,6 +26810,14 @@ public class ASTCompositeTerm extends ASTTerm
 
           return "OclIterator.newOclIterator_Sequence(" + args + "->values())"; 
         }  
+        else if ("emptyMap".equals(called) && 
+                 "Collections".equals(args))
+        { ASTTerm.setType(this, "Map"); 
+
+          expression = SetExpression.newMapSetExpression(); 
+
+          return "Map{}";  
+        }
         else if ("min".equals(called) && 
                  "Collections".equals(args))
         { ASTTerm callarg1 = (ASTTerm) cargs.get(0); 
@@ -28498,6 +28533,7 @@ public class ASTCompositeTerm extends ASTTerm
                  "enumerate".equals(called))
         { ASTTerm callarg1 = (ASTTerm) cargs.get(0); 
           String callp1 = callarg1.toKM3();
+          ASTTerm.setType(thisliteral,"Sequence"); 
 
           if (callarg1.expression != null) 
           { expression = 
@@ -28538,7 +28574,30 @@ public class ASTCompositeTerm extends ASTTerm
         else if ("List".equals(argliteral) && 
                  "of".equals(called)) 
         { String res = toKM3arraylist(cargs);
+          ASTTerm.setType(thisliteral,"Sequence"); 
+
           return res; 
+        } 
+        else if ("List".equals(argliteral) && 
+                 "copyOf".equals(called) && 
+                 cargs.size() > 0) 
+        { ASTTerm callarg1 = (ASTTerm) cargs.get(0); 
+          String callp1 = callarg1.toKM3();
+          expression = 
+             new UnaryExpression("->copy", callarg1.expression);
+          ASTTerm.setType(thisliteral,"Sequence"); 
+          return callp1 + "->copy()";  
+        } 
+        else if ("Optional".equals(argliteral) && 
+                 "of".equals(called)) 
+        { if (cargs.size() > 0)
+          { ASTTerm callarg1 = (ASTTerm) cargs.get(0); 
+            String callp1 = callarg1.toKM3();
+            expression = callarg1.expression; 
+          }
+          else 
+          { expression = new BasicExpression("null"); } 
+          return expression + "";  
         } 
         else if ("Map".equals(argliteral) && 
                  "of".equals(called)) 
@@ -28560,6 +28619,7 @@ public class ASTCompositeTerm extends ASTTerm
           }  
           sq.setType(seqtype); 
           expression = sq;
+          ASTTerm.setType(thisliteral,"Map"); 
           return sq + "";  
         } 
         else if ("Path".equals(argliteral) && 
@@ -28572,12 +28632,15 @@ public class ASTCompositeTerm extends ASTTerm
         } 
         else if ("clone".equals(called))
         { if (arg.expression != null) 
-          { expression = new UnaryExpression("->copy", arg.expression); } 
+          { expression = 
+              new UnaryExpression("->copy", arg.expression); 
+          } 
           ASTTerm.setType(this, ASTTerm.getType(arg)); 
 
           return "(" + args + ")->copy()"; 
         } 
-        else if ("doubleValue".equals(called) || "floatValue".equals(called))
+        else if ("doubleValue".equals(called) || 
+                 "floatValue".equals(called))
         { ASTTerm.setType(thisliteral,"double"); 
 
           if (arg.expression != null) 
@@ -32330,6 +32393,26 @@ public class ASTCompositeTerm extends ASTTerm
 
           return args; 
         }
+        else if ("requireNonNull".equals(called) && 
+                 cargs.size() > 1)
+        { ASTTerm callarg1 = (ASTTerm) cargs.get(0); 
+          String callp1 = callarg1.toKM3(); 
+          ASTTerm callarg2 = (ASTTerm) cargs.get(1); 
+          String callp2 = callarg2.toKM3(); 
+          
+          if (callarg1.expression != null && 
+              callarg2.expression != null) 
+          { Expression isUndefined = 
+               new UnaryExpression("->oclIsUndefined", 
+                                    callarg1.expression);
+            statement = 
+              new AssertStatement(
+                new UnaryExpression("not", isUndefined), 
+                         callarg2.expression); 
+          } 
+
+          return "assert not(" + callp1 + "->oclIsUndefined()) do " + callp2; 
+        }
         else if ("distinct".equals(called) && arg.isCollection())
         { if (arg.expression != null) 
           { arg.expression.setBrackets(true);
@@ -33466,8 +33549,10 @@ public class ASTCompositeTerm extends ASTTerm
                           met, varexpr);   
             expression = 
               new BinaryExpression("|", rlhs, rrhs); 
+            return "" + expression; 
           } 
-          else if (arg.expression != null && 
+          
+          if (arg.expression != null && 
               callarg.expression != null) 
           { callarg.expression.setBrackets(true);
             if (callarg.expression instanceof UnaryExpression)
@@ -33526,6 +33611,12 @@ public class ASTCompositeTerm extends ASTTerm
           return args + soper + 
                  "(_var | (" + callp + ")->apply(_var))"; 
         }
+        else if ("collect".equals(called) && 
+                 arg.isCollection())
+        { ASTTerm.setType(this, "Sequence"); 
+          expression = arg.expression; 
+          return expression + ""; 
+        } 
         else if (("mapToLong".equals(called) || 
                   "flatMapToLong".equals(called)) && 
                  arg.isCollection())
@@ -33627,22 +33718,37 @@ public class ASTCompositeTerm extends ASTTerm
         else if ("map".equals(called) && arg.isCollection())
         { ASTTerm callarg = (ASTTerm) callterms.get(2); 
           String callp = callarg.toKM3();
-           
+          
+          String callLit = callarg.literalForm(); 
+ 
           ASTTerm.setType(this, ASTTerm.getType(arg)); 
           String elemType = ASTTerm.getElementType(arg);
  
+          BasicExpression varexpr = 
+              BasicExpression.newVariableBasicExpression( 
+                                   "_var");
+          BinaryExpression rlhs = 
+              new BinaryExpression(":", varexpr, 
+                                   arg.expression);
+            
+          if (callLit.startsWith("this::"))
+          { // call of method on _var 
+            String met = 
+                    callLit.substring(6);  
+            Expression rrhs = 
+              BasicExpression.newCallBasicExpression( 
+                          met, varexpr);   
+            expression = 
+              new BinaryExpression("|", rlhs, rrhs); 
+            return "" + expression; 
+          } 
+          
           if (arg.expression != null && 
               callarg.expression != null) 
           { callarg.expression.setBrackets(true);
             if (callarg.expression instanceof UnaryExpression)
             { ((UnaryExpression) callarg.expression).setKeyType(elemType); } 
  
-            BasicExpression varexpr = 
-              BasicExpression.newVariableBasicExpression( 
-                                   "_var");
-            BinaryExpression rlhs = 
-              new BinaryExpression(":", varexpr, 
-                                   arg.expression);
             Expression rrhs = 
               Expression.simplifyApply( 
                           callarg.expression, varexpr);   
@@ -34395,7 +34501,7 @@ public class ASTCompositeTerm extends ASTTerm
           "classCreatorRest".equals(((ASTCompositeTerm) args).tag))
       { ASTCompositeTerm argsterm = (ASTCompositeTerm) args;
 
-        // JOptionPane.showInputDialog(clsliteral + " " + argsterm + " " + args.modelElement + " " + args.expression); 
+        JOptionPane.showInputDialog(clsliteral + " " + argsterm + " " + args.modelElement + " " + args.expression); 
 
         if (argsterm.arity() == 2) // inner class
         { cident = "";
@@ -34481,8 +34587,21 @@ public class ASTCompositeTerm extends ASTTerm
           args.expression != null)
       { expression = new BinaryExpression("->union", 
                        new SetExpression(), args.expression); 
+        ASTTerm.setType(this, "Set"); 
+            
         return "Set{}->union(" + args.expression + ")"; 
-      }  
+      } 
+
+      if (clsliteral.equals("String") && 
+          cargs.size() == 1) 
+      { ASTTerm arg1 = (ASTTerm) cargs.get(0); 
+        String sarg = arg1.toKM3(); 
+
+        expression = arg1.expression; 
+        ASTTerm.setType(this, "String"); 
+        
+        return sarg; 
+      }     
       
       if ("BigInteger".equals(clsliteral))
       { ASTTerm.setType(this,"long");
@@ -38030,6 +38149,21 @@ public class ASTCompositeTerm extends ASTTerm
               statement = new ImplicitInvocationStatement(expression); 
               return expression + ""; 
             } 
+            else if ("trim".equals(mname))
+            { Attribute lampar = 
+                new Attribute("_par", 
+                  new Type("String", null), 
+                  ModelElement.INTERNAL); 
+
+              BasicExpression lamparvar = 
+                new BasicExpression(lampar); 
+              Expression applyExpression = 
+                new UnaryExpression("->trim", lamparvar); 
+              expression = 
+                new UnaryExpression("lambda", applyExpression); 
+              ((UnaryExpression) expression).setAccumulator(lampar);  
+              return expression + ""; 
+            } 
 
 
             Expression inst = cls.expression; 
@@ -39810,10 +39944,12 @@ public class ASTCompositeTerm extends ASTTerm
       else if (terms.size() > 2 && 
                "try".equals(terms.get(0) + ""))
       { ASTTerm tbody = (ASTTerm) terms.get(1);
-        String res = "  try " + tbody.toKM3() + "\n";
+        String res = "  try (" + tbody.toKM3() + ")\n";
 
         if (tbody.statement != null) 
-        { statement = new TryStatement(tbody.statement); } 
+        { tbody.statement.setBrackets(true); 
+          statement = new TryStatement(tbody.statement); 
+        } 
         else 
         { statement = new TryStatement(new SequenceStatement()); } 
 
@@ -39821,7 +39957,8 @@ public class ASTCompositeTerm extends ASTTerm
 
         if (tbody.hasTag("resourceSpecification"))
         { ASTTerm ttbody = (ASTTerm) terms.get(2); 
-          res = res + "    " + ttbody.toKM3();
+          res = "  try (" + tbody.toKM3() + 
+                "    " + ttbody.toKM3() + ")";
           ((TryStatement) statement).addBody(ttbody.statement); 
           clausesStart = 3; 
         } 
@@ -41245,6 +41382,13 @@ public class ASTCompositeTerm extends ASTTerm
           return "OclType";
         } 
 
+        if ("Optional".equals(baseType.literalForm()))
+        { Type etype = (Type) targs.get(0); 
+          modelElement = etype;
+          expression = typepars.expression; 
+          return "" + etype;
+        } 
+
         if ("Pair".equals(baseType.literalForm()) ||
             "Triple".equals(baseType.literalForm()))
         { modelElement = new Type("Map", null);
@@ -41294,6 +41438,7 @@ public class ASTCompositeTerm extends ASTTerm
           // System.out.println(expression); 
           // System.out.println(); 
         }  
+
         return btype + "(" + pars + ")"; 
       }
       else 
@@ -44417,6 +44562,13 @@ public class ASTCompositeTerm extends ASTTerm
         if ("Class".equals(baseLiteral))
         { modelElement = new Type("OclType", null); 
           return "OclType";
+        } 
+
+        if ("Optional".equals(baseType.literalForm()))
+        { Type etype = (Type) targs.get(0); 
+          modelElement = etype;
+          expression = typepars.expression; 
+          return "" + etype;
         } 
 
         if ("Pair".equals(baseLiteral) ||
